@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-delete",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "在侧栏工作区会话的「…」菜单里加入「删除会话」：确认后永久删除该会话记录（会先停掉它还在跑的工作），删除不可恢复。",
   "type": "module",
   "license": "MIT",
