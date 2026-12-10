@@ -1,0 +1,49 @@
+{
+  "name": "dsh-session-delete",
+  "version": "1.0.0",
+  "description": "在侧栏工作区会话的「…」菜单里加入「删除会话」：确认后永久删除该会话记录（会先停掉它还在跑的工作），删除不可恢复。",
+  "type": "module",
+  "license": "MIT",
+  "author": "dsh-session-delete contributors",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "session",
+    "delete",
+    "workspace",
+    "sidebar"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ooo0L0ooo/dsh-session-delete.git"
+  },
+  "homepage": "https://github.com/ooo0L0ooo/dsh-session-delete#readme",
+  "bugs": {
+    "url": "https://github.com/ooo0L0ooo/dsh-session-delete/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

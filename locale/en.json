@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Delete session",
+    "description": "Adds Delete session to the Workspace session menu: after confirmation the session record is deleted permanently and cannot be recovered.",
+    "detail": "docs/DETAIL.md"
+  }
+}
