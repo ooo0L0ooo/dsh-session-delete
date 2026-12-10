@@ -21,7 +21,7 @@ import { basename, dirname } from 'node:path'
 export const DELETE_ROUTE = '/session-delete/delete'
 
 /** Build marker echoed in every response, so a probe can tell which build runs. */
-export const BUILD = '1.0.0'
+export const BUILD = '1.0.1'
 
 /** How long a live Session may take to finish stopping before deletion is refused. */
 const QUIESCE_TIMEOUT_MS = 6000
@@ -175,6 +175,18 @@ async function deleteSession(ctx, sessionId) {
   const registry = ctx.get('workspaceRegistry')
   const archivedBefore = registry?.archivedSessionIds?.includes(sessionId) ?? false
 
+  // Any failure after the archive below restores the row: a session left
+  // archived by a failed delete disappears from the sidebar AND can no longer
+  // run, which is how an IM integration silently stops working.
+  const rollbackArchive = async () => {
+    if (archivedBefore || registry === undefined) return
+    try {
+      await registry.unarchiveSession(sessionId)
+    } catch (error) {
+      ctx.logger?.warn?.(`session-delete: restoring "${sessionId}" after a failed delete failed: ${String(error)}`)
+    }
+  }
+
   // Stop the Session's work before touching its files. Archiving blocks every
   // later wake and asks the composed providers to stop turns, subagent
   // descendants, owned jobs, and active schedules through the same paths the
@@ -187,34 +199,34 @@ async function deleteSession(ctx, sessionId) {
     }
   }
 
-  // A loaded Session keeps a write handle on its log. Wait for the stop
-  // requested above to settle, then force the durability barrier so no buffered
-  // event can land after the file is gone.
-  const deadline = Date.now() + QUIESCE_TIMEOUT_MS
-  while (agentRunning(ctx, sessionId)) {
-    if (Date.now() >= deadline) {
-      if (!archivedBefore && registry !== undefined) {
-        try {
-          await registry.unarchiveSession(sessionId)
-        } catch { /* the tombstone is harmless; the row simply stays archived */ }
+  try {
+    // A loaded Session keeps a write handle on its log. Wait for the stop
+    // requested above to settle, then force the durability barrier so no
+    // buffered event can land after the file is gone.
+    const deadline = Date.now() + QUIESCE_TIMEOUT_MS
+    while (agentRunning(ctx, sessionId)) {
+      if (Date.now() >= deadline) {
+        throw new DeleteError('active', `session "${sessionId}" is still running`)
       }
-      throw new DeleteError('active', `session "${sessionId}" is still running`)
+      await sleep(QUIESCE_POLL_MS)
     }
-    await sleep(QUIESCE_POLL_MS)
-  }
-  if (live !== undefined) {
-    try {
-      await sessions.flush?.(live)
-    } catch (error) {
-      ctx.logger?.warn?.(`session-delete: flushing "${sessionId}" before deletion failed: ${String(error)}`)
+    if (live !== undefined) {
+      try {
+        await sessions.flush?.(live)
+      } catch (error) {
+        ctx.logger?.warn?.(`session-delete: flushing "${sessionId}" before deletion failed: ${String(error)}`)
+      }
     }
-  }
-  await sleep(DRAIN_GRACE_MS)
+    await sleep(DRAIN_GRACE_MS)
 
-  // Remove the durable log first: a locked or failed removal leaves the Session
-  // exactly as it was, instead of leaving a detached version that a reload would
-  // re-list under Ungrouped.
-  await rm(directory, { recursive: true, force: true, maxRetries: 3 })
+    // Remove the durable log first: a locked or failed removal leaves the
+    // Session exactly as it was, instead of leaving a detached version that a
+    // reload would re-list under Ungrouped.
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 })
+  } catch (error) {
+    await rollbackArchive()
+    throw error
+  }
 
   // Leave the workspace accounting: the row disappears from every grouping
   // surface immediately, and the archive entry stays behind as a tombstone that
